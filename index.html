@@ -148,40 +148,36 @@ show(`<b style="font-size:20px">ご注文内容</b>${cart.map((i,k)=>{const p=P.
 <div class="lb">受取希望日</div><select onchange="co.day=+this.value;co.slot=null;saveF();openCo()">${days.map((d,i)=>`<option value="${i}" ${i===co.day?"selected":""}>${dl(d)}${d.toDateString()===new Date().toDateString()?" 本日":""}</option>`).join("")}</select>
 <div class="lb">受取時間(最短 注文の${CFG.leadMin}分後〜・ラストオーダーまで)</div><div class="slots">${sl.map(s=>`<button ${s.off?"disabled":""} class="${co.slot===s.k?"on":""}" onclick="co.slot='${s.k}';co.lab='${dl(days[co.day])} ${s.lab}';saveF();openCo()">${s.lab}</button>`).join("")||"<span class='note'>この日は受付できません</span>"}</div>
 <div class="note">混み合っている時間帯は、焙煎待ちでお渡しが少し遅れる場合があります。</div>
-<div class="lb">ご注文者</div><div style="padding:10px 0;font-weight:600">${LINEUSER?LINEUSER.name+" 様(LINEのアカウント)":(LINEERR?`<span class="err">LINEの情報を取得できません。(${LINEERR})</span><br><a onclick="location.reload()" style="text-decoration:underline;cursor:pointer">再読み込み</a>`:"LINEの情報を読み込み中…")}</div>
+${LINEUSER?`<div class="lb">ご注文者</div><div style="padding:10px 0;font-weight:600">${LINEUSER.name} 様(LINEのアカウント)</div>`:`<div class="lb">お名前 *</div><input id="f_n" value="${co.n||""}" autocomplete="name"><div class="lb">電話番号 *</div><input id="f_p" type="tel" value="${co.p||""}" autocomplete="tel">${CFG.liffId?`<div class="note" style="margin-top:6px">LINEでログインすると、入力が不要になり、確認もLINEに届きます。<a onclick="liff.login({redirectUri:location.href})" style="text-decoration:underline;cursor:pointer">LINEでログイン</a></div>`:""}`}
 <div class="lb">備考(任意)</div><textarea id="f_t" rows="2">${co.t||""}</textarea><div id="er" class="err"></div>
 <button class="btn" style="margin-top:12px" onclick="toConf()">注文内容を確認する</button><button class="btn sub" onclick="closeOv()">買い物に戻る</button>`)}
 function saveF(){["n","p","m","t"].forEach(k=>{const e=$("#f_"+k);if(e)co[k]=e.value})}
-function toConf(){saveF();const e=[];if(CFG.liffId&&!LINEUSER)e.push("LINEログイン");if(!co.slot)e.push("受取時間");if(e.length){$("#er").textContent="未入力・確認が必要です:"+e.join("、");return}
+function toConf(){saveF();const e=[];if(!LINEUSER){if(!(co.n||"").trim())e.push("お名前");if(!/^[0-9\-+\s]{9,}$/.test((co.p||"").trim()))e.push("電話番号")}if(!co.slot)e.push("受取時間");if(e.length){$("#er").textContent="未入力・確認が必要です:"+e.join("、");return}
+if(!LINEUSER){try{localStorage.setItem("mameya_c",JSON.stringify({n:co.n,p:co.p}))}catch(e){}}
 show(`<b style="font-size:20px">注文内容の確認</b>${cart.map(i=>{const p=P.find(x=>x.id===i.id);return`<div class="ci"><span>${p.n}<br><span class="note">${ROASTS[i.r].n} / ${i.w}g</span></span><span>${y(price(p,i.w))}</span></div>`}).join("")}
-<div class="tot" style="text-align:right;margin:8px 0">合計 ${y(tot())}</div><p style="font-size:14px">受取:${co.lab}<br>ご注文者:${LINEUSER?LINEUSER.name:""} 様${co.t?"<br>備考:"+co.t:""}</p><div class="note">お支払いは受け取り時に店頭でお願いします。</div><div id="er2" class="err" style="margin-top:8px"></div>
+<div class="tot" style="text-align:right;margin:8px 0">合計 ${y(tot())}</div><p style="font-size:14px">受取:${co.lab}<br>ご注文者:${LINEUSER?LINEUSER.name:co.n} 様${LINEUSER?"":"<br>電話:"+co.p}${co.t?"<br>備考:"+co.t:""}</p><div class="note">お支払いは受け取り時に店頭でお願いします。</div><div id="er2" class="err" style="margin-top:8px"></div>
 <button class="btn" style="margin-top:12px" id="go" onclick="send()">この内容で注文する</button><button class="btn sub" onclick="openCo()">戻って修正する</button>`)}
 function uid(){try{if(crypto.randomUUID)return crypto.randomUUID()}catch(e){}return"k"+Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
 async function send(){const btn=$("#go"),er=$("#er2");btn.disabled=true;btn.textContent="送信中…";er.textContent="";
 const fail=m=>{btn.disabled=false;btn.textContent="この内容で注文する";er.textContent=m};let no;
 try{if(!co.key)co.key=uid();
-const order={idempotencyKey:co.key,pickupAt:co.slot,idToken:(window.liff&&CFG.liffId)?liff.getIDToken():null,customer:{note:co.t},items:cart.map(i=>({productId:i.id,roast:ROASTS[i.r].n,weightG:i.w}))};
+const order={idempotencyKey:co.key,pickupAt:co.slot,idToken:(LINEUSER&&window.liff)?liff.getIDToken():null,customer:LINEUSER?{note:co.t}:{name:co.n,phone:co.p,note:co.t},items:cart.map(i=>({productId:i.id,roast:ROASTS[i.r].n,weightG:i.w}))};
 if(CFG.submitUrl){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),20000);let r,d;
 try{r=await fetch(CFG.submitUrl,{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json",apikey:CFG.apiKey,Authorization:"Bearer "+CFG.apiKey},body:JSON.stringify(order)});d=await r.json().catch(()=>({}))}finally{clearTimeout(tm)}
 if(!r.ok){fail(d.message||"注文を受け付けできませんでした。もう一度お試しください。");if(r.status===409){co.slot=null;co.key=null;er.innerHTML+=' <a onclick="openCo()" style="text-decoration:underline;cursor:pointer">受取時間を選び直す</a>'}return}no=d.orderNumber}
 else no="M"+new Date().toISOString().slice(2,10).replace(/-/g,"")+"-"+Math.floor(100+Math.random()*900)}
 catch(e){fail("通信に失敗しました。電波の良い場所で、もう一度お試しください。");return}
 booked[co.slot]=(booked[co.slot]||0)+Math.min(grams(),CFG.slotCapG);
-show(`<div style="text-align:center"><b style="font-size:20px">ご注文ありがとうございます!</b><p>注文番号<br><b style="font-size:24px">${no}</b></p><p style="font-size:14px">ご注文を承りました。<br>${co.lab} に店頭までお越しください。<br>お支払いは商品のお受け取り時にお願いいたします。<br>確認のメッセージをLINEにお送りしました。</p>${CFG.submitUrl?"":'<p class="note">※ テスト表示:現在は店舗へ送信されません</p>'}<button class="btn" onclick="closeOv()">閉じる</button></div>`);cart=[];co={};bar()}
+show(`<div style="text-align:center"><b style="font-size:20px">ご注文ありがとうございます!</b><p>注文番号<br><b style="font-size:24px">${no}</b></p><p style="font-size:14px">ご注文を承りました。<br>${co.lab} に店頭までお越しください。<br>お支払いは商品のお受け取り時にお願いいたします。${LINEUSER?"<br>確認のメッセージをLINEにお送りしました。":""}</p>${CFG.submitUrl?"":'<p class="note">※ テスト表示:現在は店舗へ送信されません</p>'}<button class="btn" onclick="closeOv()">閉じる</button></div>`);cart=[];co={};loadCo();bar()}
 function applyTheme(){const t=new Date(),md=pad(t.getMonth()+1)+"-"+pad(t.getDate());let id=THEME_FORCE;if(!id){const h=SCHEDULE.find(x=>x.from<=x.to?md>=x.from&&md<=x.to:md>=x.from||md<=x.to);id=h?h.theme:THEME_DEFAULT}const th=THEMES[id]||THEMES[THEME_DEFAULT];$("#bg").style.backgroundImage="linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.62)),url("+th.img+")"}
-var LINEUSER=null,LINEERR="";
-function lerr(e){LINEERR=String((e&&(e.code?e.code+": ":"")+(e.message||e))||"不明なエラー");console.error("LIFF",e);document.getElementById("f_t")&&openCo()}
-function initLine(){if(!CFG.liffId){LINEUSER={name:"テスト"};return}
-const sc=document.createElement("script");sc.src="https://static.line-scdn.net/liff/edge/2/sdk.js";
+var LINEUSER=null;
+function loadCo(){try{const v=JSON.parse(localStorage.getItem("mameya_c")||"null");if(v){co.n=v.n;co.p=v.p}}catch(e){}}
+function initLine(){if(!CFG.liffId)return;
 const inCo=()=>document.getElementById("f_t")&&openCo();
-sc.onload=()=>liff.init({liffId:CFG.liffId}).then(()=>{if(!liff.isLoggedIn()){liff.login();return}return liff.getProfile().then(u=>{LINEUSER={name:u.displayName};inCo()})}).catch(lerr);
-sc.onerror=()=>lerr("LINEの部品を読み込めません。通信状況を確認してください");
-setTimeout(()=>{if(!LINEUSER&&!LINEERR)lerr("応答がありません。LINEアプリから開き直してください")},15000);
+const sc=document.createElement("script");sc.src="https://static.line-scdn.net/liff/edge/2/sdk.js";
+sc.onload=()=>liff.init({liffId:CFG.liffId}).then(()=>{if(liff.isLoggedIn())return liff.getProfile().then(u=>{LINEUSER={name:u.displayName};inCo()});if(liff.isInClient())liff.login()}).catch(e=>{console.error("LIFF",e);inCo()});
+sc.onerror=()=>console.error("LIFF SDK load failed");
 document.head.appendChild(sc)}
-initLine();
+loadCo();initLine();
 applyTheme();render();
-// メニューページからの直リンク: ?bean=商品ID(&roast=0浅/1中/2深)
-(function(){try{var q=new URLSearchParams(location.search),id=q.get("bean");
-if(id&&P.some(function(x){return x.id===id})){openP(id);var r=parseInt(q.get("roast"),10);
-if(r>=0&&r<ROASTS.length){cur.r=r;drawP()}}}catch(e){console.error(e)}})();
 </script></body></html>

@@ -156,6 +156,16 @@ const dl=d=>`${d.getMonth()+1}/${d.getDate()}(${"日月火水木金土"[d.getDay
 async function api(action,body){const r=await fetch(CFG.apiUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({action},body||{}))});return r.json()}
 function loadSlots(){if(Date.now()-bookedAt<60000)return;bookedAt=Date.now();api("slots").then(d=>{if(d&&d.ok){booked=d.booked||{};if(document.getElementById("f_t"))openCo()}}).catch(()=>{bookedAt=0})}
 function lineText(no){return`【焙煎予約】${no}\n受取:${co.lab}\n`+cart.map(i=>{const p=P.find(x=>x.id===i.id);return`・${p.n} ${ROASTS[i.r].n} ${i.w}g ${i.g?"粉":"豆のまま"}`}).join("\n")+`\n合計 ${y(tot())}(店頭でお支払い)`+(co.t?`\n備考:${co.t}`:"")}
+/** 注文内容を公式LINEのトークに送る（お客様の発言として送られ、お店のチャットにも届く） */
+async function sendToTalk(text){
+ if(!window.liff||!LINEUSER)return{ok:false,why:""};
+ if(!liff.isInClient())return{ok:false,why:"LINEアプリの外で開いています"};
+ let ctx=null;try{ctx=liff.getContext()}catch(e){}
+ if(ctx&&["utou","group","room","square_chat"].indexOf(ctx.type)<0)return{ok:false,why:"公式LINEのトーク画面（リッチメニュー）から開いてください"};
+ try{if(liff.permission&&liff.permission.query){const st=await liff.permission.query("chat_message.write");if(st.state==="unavailable")return{ok:false,why:"LIFFの設定に chat_message.write がありません"};if(st.state==="prompt"&&liff.permission.requestAll){try{await liff.permission.requestAll()}catch(e){}}}}catch(e){}
+ try{await liff.sendMessages([{type:"text",text:text.slice(0,4900)}]);return{ok:true}}
+ catch(e){console.error("sendMessages",e);return{ok:false,why:(e&&(e.code||"")+" "+(e.message||""))||"送信エラー"}}
+}
 function openCo(){loadSlots();if(!co.day)co.day=0;const days=dayOpts(),sl=slotsFor(days[co.day]);
 show(`<b style="font-size:20px">ご注文内容</b>${cart.map((i,k)=>{const p=P.find(x=>x.id===i.id);return`<div class="ci"><span>${p.n}<br><span class="note">${ROASTS[i.r].n} / ${i.w}g</span><span class="gr"><button class="${i.g?"":"on"}" onclick="saveF();cart[${k}].g=0;openCo()">豆のまま</button><button class="${i.g?"on":""}" onclick="saveF();cart[${k}].g=1;openCo()">粉にする</button></span></span><span>${y(price(p,i.w))}<br><a onclick="rm(${k})">削除</a></span></div>`}).join("")}
 <div class="tot" style="text-align:right;margin:8px 0">合計 ${y(tot())}</div>
@@ -173,17 +183,17 @@ show(`<b style="font-size:20px">注文内容の確認</b>${cart.map(i=>{const p=
 <button class="btn" style="margin-top:12px" id="go" onclick="send()">この内容で注文する</button><button class="btn sub" onclick="openCo()">戻って修正する</button>`)}
 function uid(){try{if(crypto.randomUUID)return crypto.randomUUID()}catch(e){}return"k"+Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
 async function send(){const btn=$("#go"),er=$("#er2");btn.disabled=true;btn.textContent="送信中…";er.textContent="";
-const fail=m=>{btn.disabled=false;btn.textContent="この内容で注文する";er.textContent=m};let no,sent=false;
+const fail=m=>{btn.disabled=false;btn.textContent="この内容で注文する";er.textContent=m};let no,sent=false,why="";
 try{if(!co.key)co.key=uid();
 const order={idempotencyKey:co.key,pickupAt:co.slot,idToken:(LINEUSER&&window.liff)?liff.getIDToken():null,customer:LINEUSER?{note:co.t}:{name:co.n,phone:co.p,note:co.t},items:cart.map(i=>{const p=P.find(x=>x.id===i.id);return{productId:i.id,name:p.n,roast:ROASTS[i.r].n,weightG:i.w,grind:i.g?"粉":"豆のまま",price:price(p,i.w)}})};
 const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),25000);let d;
 try{const r=await fetch(CFG.apiUrl,{method:"POST",signal:ac.signal,headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({action:"order"},order))});d=await r.json().catch(()=>({}))}finally{clearTimeout(tm)}
 if(!d.ok){fail(d.message||"注文を受け付けできませんでした。もう一度お試しください。");if(d.error==="slot_full"||d.error==="slot"){co.slot=null;co.key=null;bookedAt=0;er.innerHTML+=' <a onclick="openCo()" style="text-decoration:underline;cursor:pointer">受取時間を選び直す</a>'}return}
 no=d.orderNumber;
-if(LINEUSER&&window.liff&&liff.isInClient()&&!d.duplicate){try{await liff.sendMessages([{type:"text",text:lineText(no)}]);sent=true}catch(e){console.error("sendMessages",e)}}}
+if(!d.duplicate){const r2=await sendToTalk(lineText(no));sent=r2.ok;why=r2.why}}
 catch(e){fail("通信に失敗しました。電波の良い場所で、もう一度お試しください。");return}
 booked[co.slot]=(booked[co.slot]||0)+Math.min(grams(),CFG.slotCapG);
-show(`<div style="text-align:center"><b style="font-size:20px">ご注文ありがとうございます!</b><p>注文番号<br><b style="font-size:26px;font-family:var(--en);font-weight:400;letter-spacing:.04em">${no}</b></p><p style="font-size:14px">ご注文を承りました。<br>${co.lab} に店頭までお越しください。<br>お支払いは商品のお受け取り時にお願いいたします。${sent?"<br>注文内容を公式LINEのトークにお送りしました。":""}</p><button class="btn" onclick="closeOv()">閉じる</button></div>`);cart=[];co={};loadCo();bar()}
+show(`<div style="text-align:center"><b style="font-size:20px">ご注文ありがとうございます!</b><p>注文番号<br><b style="font-size:26px;font-family:var(--en);font-weight:400;letter-spacing:.04em">${no}</b></p><p style="font-size:14px">ご注文を承りました。<br>${co.lab} に店頭までお越しください。<br>お支払いは商品のお受け取り時にお願いいたします。${sent?"<br>注文内容を公式LINEのトークにお送りしました。":""}</p>${!sent&&why?`<p class="note" style="border:2px solid var(--fg);padding:8px 10px;text-align:left">ご注文はお店に届いています。LINEのトークへの送信はできませんでした（${why}）。</p>`:""}<button class="btn" onclick="closeOv()">閉じる</button></div>`);cart=[];co={};loadCo();bar()}
 function applyTheme(){const t=new Date(),md=pad(t.getMonth()+1)+"-"+pad(t.getDate());let id=THEME_FORCE;if(!id){const h=SCHEDULE.find(x=>x.from<=x.to?md>=x.from&&md<=x.to:md>=x.from||md<=x.to);id=h?h.theme:THEME_DEFAULT}const th=THEMES[id]||THEMES[THEME_DEFAULT];$("#bg").style.backgroundImage="linear-gradient(rgba(0,0,0,.08),rgba(0,0,0,.66)),url("+th.img+")"}
 var LINEUSER=null;
 function loadCo(){try{const v=JSON.parse(localStorage.getItem("mameya_c")||"null");if(v){co.n=v.n;co.p=v.p}}catch(e){}}

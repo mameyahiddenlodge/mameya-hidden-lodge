@@ -106,7 +106,7 @@ var SCHEDULE=[];
 const HOURS={1:["13:30","18:30"],2:["13:30","18:30"],4:["13:30","18:30"],5:["13:30","18:30"],6:["09:00","18:00"]}; // 値は「開店」「ラストオーダー」。水・日は休み
 const CFG={leadMin:20,slotMin:20,days:7,slotCapG:1200,minG:200,stepG:100,maxG:2000,apiUrl:"https://script.google.com/macros/s/AKfycbw810O-3yTAPBkP7mpJWuUMLBEPEe-ZEOjjdDLaxK7UJ70txbeGFOm5zI3KxMqMy-Dc/exec"};
 // 店舗：リッチメニューのリンクに ?shop=1 / ?shop=2 を付けると、その店の予約になります。name はお客様に見える店名、oa は公式LINEのベーシックID
-const SHOPS={"1":{name:"1号店",oa:"@683mwfnh"},"2":{name:"2号店",oa:"@824ikzbz"}};
+const SHOPS={"1":{name:"Co.&be / Blend Lab",oa:"@683mwfnh"},"2":{name:"まめや Hidden Lodge",oa:"@824ikzbz"}};
 const SHOP_FROM_URL=(new URLSearchParams(location.search).get("shop")||"").trim();
 const ROASTS=[{n:"浅煎り",d:"華やか・酸味"},{n:"中煎り",d:"バランス"},{n:"深煎り",d:"コク・苦味"}];
 const P=[
